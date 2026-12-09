@@ -1,0 +1,952 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rink IQ: hockey positioning game</title>
+<meta name="claude:search" content="A hockey positioning game for young players. Players read a play on an isometric half rink with little player figurines, drag their team into place for a breakout, forecheck, power play or penalty kill, then see the correct spots and score a point. Looks like an arena scoreboard over a rink diagram, like a coach’s whiteboard quiz or tactics trainer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Saira+Extra+Condensed:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #E6ECF2; --surface: #FFFFFF; --ink: #12233A; --muted: #50617A; --line: #C9D3DE;
+  --ice: #F7FAFC; --rink-edge: #12233A; --bench: #DCE3EA; --board: #0E1B2C;
+  --good: #157A41; --miss: #B3261E; --focus: #1F4FA3;
+  color-scheme: light;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0B131E; --surface: #142133; --ink: #E7EDF4; --muted: #9DACBF; --line: #2A3B52;
+    --ice: #DCE5EE; --rink-edge: #7F93AB; --bench: #1D2C41; --board: #04080E;
+    --good: #46C07A; --miss: #F07167; --focus: #8DB3FF;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0B131E; --surface: #142133; --ink: #E7EDF4; --muted: #9DACBF; --line: #2A3B52;
+  --ice: #DCE5EE; --rink-edge: #7F93AB; --bench: #1D2C41; --board: #04080E;
+  --good: #46C07A; --miss: #F07167; --focus: #8DB3FF;
+  color-scheme: dark;
+}
+html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+*, *::before, *::after { box-sizing: inherit; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font-family: 'Atkinson Hyperlegible', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-size: 17px; line-height: 1.45;
+}
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 16px; }
+.cond { font-family: 'Saira Extra Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif; }
+
+/* Scoreboard */
+.board {
+  display: grid; grid-template-columns: 1fr auto 1fr; background: var(--board); color: #F4F7FA;
+  border-radius: 16px; overflow: hidden; min-height: 96px;
+}
+.side { display: flex; align-items: center; gap: 14px; padding: 12px 18px 20px; min-width: 0; }
+.side.you { background: var(--you-p); color: var(--you-t); box-shadow: inset 0 -9px 0 var(--you-s); }
+.side.cpu { background: var(--cpu-p); color: var(--cpu-t); box-shadow: inset 0 -9px 0 var(--cpu-s); justify-content: flex-end; text-align: right; }
+.tblock { min-width: 0; }
+.who { display: block; font-size: 14px; font-weight: 700; opacity: .85; }
+.tname { display: block; font-family: 'Saira Extra Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: clamp(20px, 3.6vw, 34px); line-height: 1; overflow-wrap: anywhere; }
+.score { font-family: 'Saira Extra Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: clamp(44px, 8vw, 72px); line-height: .9; font-variant-numeric: tabular-nums; }
+.score.pulse { animation: pulse .5s ease-out; }
+@keyframes pulse { 0% { transform: scale(1); } 40% { transform: scale(1.35); } 100% { transform: scale(1); } }
+.clock { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 8px 18px; text-align: center; }
+.period { font-family: 'Saira Extra Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: clamp(22px, 3.4vw, 32px); line-height: 1; color: #FFD36B; }
+.playno { font-size: 14px; color: #B9C6D6; margin-top: 4px; }
+
+/* Play area */
+.play { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; margin-top: 16px; align-items: start; }
+@media (max-width: 900px) { .play { grid-template-columns: 1fr; } }
+.rinkwrap { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 8px; }
+#rink { display: block; width: 100%; height: auto; max-height: calc(100vh - 150px); max-height: calc(100svh - 150px);  touch-action: none; user-select: none; -webkit-user-select: none; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips span { border: 1px solid var(--line); border-radius: 999px; padding: 1px 10px; font-size: 14px; color: var(--muted); }
+.panel h2 { font-family: 'Saira Extra Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 34px; line-height: 1; margin: 0; }
+.panel p { margin: 0; }
+.status { font-weight: 700; }
+.status.flash { animation: shake .35s; }
+@keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+.results, .hints { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.results li, .hints li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; font-size: 15px; line-height: 1.35; }
+.results .mark { font-weight: 700; }
+.results li.ok .mark { color: var(--good); }
+.results li.no .mark { color: var(--miss); }
+.results strong, .hints strong { display: block; }
+.off { color: var(--miss); font-weight: 700; }
+.hints li { grid-template-columns: 1fr; padding-left: 10px; border-left: 3px solid var(--line); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn {
+  font: inherit; font-weight: 700; font-size: 16px; border-radius: 10px; padding: 10px 16px; cursor: pointer;
+  border: 2px solid var(--ink); background: transparent; color: var(--ink);
+}
+.btn.primary { background: var(--you-p); color: var(--you-t); border-color: var(--you-s); box-shadow: inset 0 -4px 0 var(--you-s); }
+.btn:hover { filter: brightness(1.06); }
+.link { font: inherit; font-size: 15px; background: none; border: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 2px 0; justify-self: start; align-self: flex-start; }
+.foot { display: flex; gap: 18px; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 2px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+/* Rink SVG (isometric) */
+.ice { fill: var(--ice); }
+.mk { pointer-events: none; }
+.wall { fill: #EEF2F6; stroke: #12233A; stroke-width: .35; stroke-linejoin: round; pointer-events: none; }
+.kick { fill: none; stroke: #E9B52C; stroke-width: .7; pointer-events: none; }
+.cap { fill: none; stroke: #12233A; stroke-width: .9; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+.rlabel { font-family: 'Saira Extra Condensed', 'Arial Narrow', sans-serif; font-weight: 600; font-size: 3.6px; fill: var(--muted); }
+.bench { fill: var(--bench); }
+.blabel { font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 2.7px; fill: var(--muted); }
+.flabel { font-family: 'Saira Extra Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 2.7px; text-anchor: middle; pointer-events: none; }
+.fig { pointer-events: none; }
+.tok { cursor: grab; outline: none; pointer-events: auto; }
+.tok.lift { cursor: grabbing; }
+.ring { fill: none; stroke: none; stroke-width: .6; }
+.tok.sel .ring, .tok:focus-visible .ring { stroke: #1F4FA3; stroke-dasharray: 1 .7; }
+.fig.good .ring { stroke: #157A41; stroke-dasharray: none; }
+.fig.miss .ring { stroke: #B3261E; stroke-dasharray: none; }
+.ghostfig { opacity: .42; }
+.ghostfig .ring { stroke-dasharray: 1 .7; opacity: 1; }
+.zone { stroke-width: .35; stroke-dasharray: 1.4 1; pointer-events: none; }
+.zone.good { fill: #157A41; fill-opacity: .14; stroke: #157A41; }
+.zone.miss { fill: #B3261E; fill-opacity: .11; stroke: #B3261E; }
+.tag { font-family: 'Atkinson Hyperlegible', sans-serif; font-weight: 700; font-size: 2.8px; text-anchor: middle; paint-order: stroke; stroke: #FFFFFF; stroke-width: 1px; stroke-linejoin: round; pointer-events: none; }
+.tag.good { fill: #0F5E31; }
+.tag.miss { fill: #8E1C16; }
+.arrow { stroke: #B3261E; stroke-width: .5; fill: none; stroke-dasharray: 1.2 .8; pointer-events: none; }
+.arrhead { fill: #B3261E; }
+
+/* Overlays */
+.overlay { position: fixed; inset: 0; background: rgba(4, 8, 14, .74); display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top, 0px)) 16px max(16px, env(safe-area-inset-bottom, 0px)); z-index: 20; overflow-y: auto; }
+.card { background: var(--surface); color: var(--ink); border-radius: 18px; padding: 24px; max-width: 820px; width: 100%; box-shadow: 0 0 0 1px var(--line); }
+.card h1 { font-family: 'Saira Extra Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: clamp(48px, 9vw, 76px); line-height: .9; margin: 0 0 8px; }
+.card h2 { font-family: 'Saira Extra Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 26px; margin: 20px 0 8px; line-height: 1; }
+.card p { margin: 0 0 6px; max-width: 62ch; }
+.teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.team {
+  font: inherit; text-align: left; background: var(--surface); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 12px; padding: 8px; cursor: pointer; display: flex; flex-direction: column; gap: 4px;
+}
+.team[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+.team[aria-disabled="true"] { opacity: .35; cursor: not-allowed; }
+.swatch { height: 34px; border-radius: 7px; border: 1px solid rgba(0, 0, 0, .25);
+  background: linear-gradient(to bottom, var(--p) 0 52%, var(--s) 52% 68%, var(--p) 68% 100%); }
+.tn { font-weight: 700; font-size: 15px; line-height: 1.2; }
+.tc { font-size: 13px; color: var(--muted); }
+.modes { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.modes label { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; cursor: pointer; }
+.modes select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.go { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.best { color: var(--muted); font-size: 15px; }
+.final-score { font-family: 'Saira Extra Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 40px; line-height: 1; margin: 6px 0 12px; }
+@media (max-width: 560px) {
+  .side { padding: 10px 10px 18px; gap: 8px; }
+  .who { font-size: 12px; }
+  .clock { padding: 6px 8px; }
+  .card { padding: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 class="sr">Rink IQ</h1>
+  <header class="board" id="board" aria-label="Scoreboard">
+    <div class="side you">
+      <div class="tblock"><span class="who">You</span><span class="tname" id="youName"></span></div>
+      <span class="score" id="youScore" aria-live="polite">0</span>
+    </div>
+    <div class="clock"><span class="period" id="period">Period 1</span><span class="playno" id="playNo">Play 1 of 12</span></div>
+    <div class="side cpu">
+      <span class="score" id="cpuScore" aria-live="polite">0</span>
+      <div class="tblock"><span class="who">Computer</span><span class="tname" id="cpuName"></span></div>
+    </div>
+  </header>
+
+  <main class="play">
+    <div class="rinkwrap">
+      <svg id="rink" viewBox="-82 -22 176 146" role="application" aria-label="Rink. Drag your players from the bench onto the ice.">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path class="arrhead" d="M0 0L10 5L0 10z"/></marker>
+        </defs>
+        <g id="rinkG"></g>
+        <g id="zoneG"></g>
+        <g id="arrowG"></g>
+        <g id="figG"></g>
+        <g id="tagG"></g>
+        <g id="dragG"></g>
+      </svg>
+    </div>
+
+    <aside class="panel">
+      <div class="chips"><span id="kind"></span><span id="strength"></span><span id="zoneChip"></span></div>
+      <h2 id="title"></h2>
+      <p id="prompt"></p>
+      <p id="status" class="status" aria-live="polite"></p>
+      <ul id="results" class="results"></ul>
+      <div class="actions">
+        <button id="check" class="btn primary">Check positions</button>
+        <button id="reset" class="btn">Reset</button>
+        <button id="next" class="btn primary" hidden>Next play</button>
+      </div>
+      <button id="hintBtn" class="link" aria-expanded="false">Show hints</button>
+      <ul id="hints" class="hints" hidden></ul>
+      <div class="foot">
+        <button id="sound" class="link" aria-pressed="true">Sound on</button>
+        <button id="newgame" class="link">New game</button>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<div class="overlay" id="start" role="dialog" aria-modal="true" aria-labelledby="startTitle">
+  <div class="card">
+    <h1 id="startTitle">Rink IQ</h1>
+    <p>Read the play, then drag your team where they belong. Get every player roughly in the right spot and you score. If only one player is off, nobody scores. Miss more than that and the computer scores and shows you where everyone should be.</p>
+    <h2>Your team</h2>
+    <div class="teams" id="youTeams"></div>
+    <h2>Opponent</h2>
+    <div class="teams" id="oppTeams"></div>
+    <h2>How to play</h2>
+    <div class="modes">
+      <label><input type="radio" name="mode" value="game" checked> Full game: 3 periods, 12 plays</label>
+      <label><input type="radio" name="mode" value="practice"> Practice one situation</label>
+      <select id="practiceType" aria-label="Situation to practice">
+        <option value="breakout">Breakout</option>
+        <option value="forecheck">Forecheck</option>
+        <option value="pp">Power play</option>
+        <option value="pk">Penalty kill</option>
+      </select>
+    </div>
+    <div class="go">
+      <button class="btn primary" id="startBtn">Drop the puck</button>
+      <span class="best" id="bestLine"></span>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="final" role="dialog" aria-modal="true" aria-labelledby="finalTitle" hidden>
+  <div class="card">
+    <h1 id="finalTitle"></h1>
+    <p class="final-score" id="finalScore"></p>
+    <p id="finalNote"></p>
+    <div class="go">
+      <button class="btn primary" id="againBtn">Play again</button>
+      <button class="btn" id="changeBtn">Change teams</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const TEAMS = [
+    { id: 'bears', name: 'Bruins', short: 'Bruins', city: 'Boston', p: '#FFB81C', s: '#000000', t: '#000000', k: '#111111', h: '#111111', g: 'gold' },
+    { id: 'wolves', name: 'Red Wings', short: 'Wings', city: 'Detroit', p: '#CE1126', s: '#FFFFFF', t: '#FFFFFF', k: '#A50E20', h: '#FFFFFF', g: 'red' },
+    { id: 'lynx', name: 'Maple Leafs', short: 'Leafs', city: 'Toronto', p: '#00205B', s: '#FFFFFF', t: '#FFFFFF', k: '#00163F', h: '#00205B', g: 'blue' },
+    { id: 'moose', name: 'Canadiens', short: 'Habs', city: 'Montréal', p: '#AF1E2D', s: '#192168', t: '#FFFFFF', k: '#192168', h: '#AF1E2D', g: 'red' },
+    { id: 'serpents', name: 'Kraken', short: 'Kraken', city: 'Seattle', p: '#001628', s: '#99D9D9', t: '#99D9D9', k: '#001628', h: '#355464', g: 'blue' },
+    { id: 'aces', name: 'Golden Knights', short: 'Knights', city: 'Vegas', p: '#B4975A', s: '#333F42', t: '#1B2224', k: '#333F42', h: '#B4975A', g: 'gold' },
+    { id: 'foxes', name: 'Oilers', short: 'Oilers', city: 'Edmonton', p: '#FF4C00', s: '#041E42', t: '#041E42', k: '#041E42', h: '#041E42', g: 'orange' },
+    { id: 'mustangs', name: 'Stars', short: 'Stars', city: 'Dallas', p: '#006847', s: '#C4CED4', t: '#FFFFFF', k: '#111111', h: '#006847', g: 'green' }
+  ];
+
+  // Ground coordinates in feet: x 0 = end boards (net side), x 100 = center line; y 0..85.
+  // Every play is written with the puck on the y > 42.5 side; plays are mirrored at random.
+  // Targets: [type, x, y, base tolerance ft, role, short tag, tip]
+  const S = {
+    breakout: {
+      name: 'Breakout', zone: 'defend', strength: '5 on 5',
+      variants: [
+        {
+          sub: 'Puck in your corner',
+          prompt: 'Your D just picked up the puck in the corner and their forwards are coming. Place your other four players so the D has three outlets.',
+          puck: [9.6, 71.6], fixed: [['D', 7, 69]],
+          comp: [['F', 20, 82], ['F', 34, 60], ['F', 52, 40], ['D', 80, 20], ['D', 80, 66]],
+          targets: [
+            ['D', 6, 30, 10, 'Partner D', 'Reverse', 'Go to the far side of the net for the reverse pass.'],
+            ['W', 32, 81, 9, 'Puck-side winger', 'Wall', 'On the wall at the hash marks, back to the boards.'],
+            ['C', 22, 56, 10, 'Center', 'Middle', 'Low in the middle as the short outlet.'],
+            ['W', 56, 12, 13, 'Far-side winger', 'Stretch', 'Stretch up the far side toward the blue line.']
+          ]
+        },
+        {
+          sub: 'Puck behind your net, off to one side',
+          prompt: 'Your D is holding the puck behind your net, off to one side of it. Set up the other four so the D can skate it out or reverse it.',
+          puck: [9, 63.6], fixed: [['D', 7, 61]],
+          comp: [['F', 14, 28], ['F', 31, 49], ['F', 52, 40], ['D', 80, 20], ['D', 80, 66]],
+          targets: [
+            ['D', 11, 13, 10, 'Partner D', 'Reverse', 'Go to the corner on the far side of the net for the reverse pass.'],
+            ['W', 32, 81, 9, 'Winger on this wall', 'Wall', 'On the wall at the hash marks.'],
+            ['W', 32, 4, 9, 'Winger on the far wall', 'Wall', 'On the far wall at the hash marks.'],
+            ['C', 24, 59, 11, 'Center', 'Middle', 'Swing low on the puck side, ready for a short pass.']
+          ]
+        }
+      ]
+    },
+    forecheck: {
+      name: 'Forecheck', zone: 'attack', strength: '5 on 5',
+      variants: [
+        {
+          sub: 'Their D has it in the corner',
+          prompt: 'Their defenseman has the puck in the corner. Place your three forwards and two D to get it back.',
+          puck: [9.6, 72.6], fixed: [],
+          comp: [['D', 7, 70], ['D', 5, 32], ['W', 40, 82], ['C', 20, 48], ['W', 48, 12]],
+          targets: [
+            ['F', 15, 63, 8, 'F1, first in', 'F1', 'Angle from the net side and push the carrier to the boards.'],
+            ['F', 29, 77, 10, 'F2, second in', 'F2', 'Support on the wall to win the loose puck.'],
+            ['F', 40, 42, 11, 'F3, high', 'F3', 'High slot. Stay above the puck as the safety.'],
+            ['D', 72, 76, 9, 'Puck-side D', 'Hold', 'Hold the blue line on the puck side.'],
+            ['D', 73, 34, 12, 'Far-side D', 'Cover', 'Slide toward the middle to cover.']
+          ]
+        },
+        {
+          sub: 'Their D is behind the net, off to one side',
+          prompt: 'Their defenseman has the puck behind their net, off to one side of it. Place your three forwards and two D to force a turnover.',
+          puck: [9, 63.6], fixed: [],
+          comp: [['D', 7, 61], ['D', 12, 12], ['W', 32, 81], ['W', 32, 4], ['C', 26, 58]],
+          targets: [
+            ['F', 13, 55, 8, 'F1, first in', 'F1', 'Come from the net side and push the carrier toward the wall, where F2 is waiting.'],
+            ['F', 22, 69, 10, 'F2, second in', 'F2', 'Wait on the side F1 is pushing toward to win the puck.'],
+            ['F', 36, 50, 11, 'F3, high', 'F3', 'High slot, a step toward the puck side. Stay above the puck as the safety.'],
+            ['D', 72, 72, 10, 'Puck-side D', 'Hold', 'Hold the blue line on the side the puck is heading.'],
+            ['D', 72, 16, 12, 'Far-side D', 'Cover', 'Cover the far point, ready to back off.']
+          ]
+        }
+      ]
+    },
+    pp: {
+      name: 'Power play', zone: 'attack', strength: '5 on 4',
+      variants: [
+        {
+          sub: 'Puck on the half wall',
+          prompt: 'You’re on the power play. Your forward has the puck on the half wall. Place the other four.',
+          puck: [48.6, 77.8], fixed: [['F', 46, 80]],
+          comp: [['F', 46, 62], ['F', 48, 30], ['D', 23, 60], ['D', 21, 33]],
+          targets: [
+            ['D', 71, 74, 9, 'Puck-side point', 'Point', 'At the blue line, ready for the pass back.'],
+            ['D', 71, 36, 11, 'Far-side point', 'Point', 'Open for the D-to-D pass and the shot.'],
+            ['F', 14, 76, 9, 'Low', 'Low', 'Below the goal line on the puck side.'],
+            ['F', 18.5, 47, 8, 'Net front', 'Net front', 'Stand in the goalie’s eyes and stay for rebounds.']
+          ]
+        },
+        {
+          sub: 'Puck at the point',
+          prompt: 'You’re on the power play. Your D has the puck at the blue line. Place the other four.',
+          puck: [73.4, 69.6], fixed: [['D', 71, 72]],
+          comp: [['F', 58, 64], ['F', 48, 32], ['D', 24, 58], ['D', 22, 34]],
+          targets: [
+            ['D', 71, 32, 11, 'Other point', 'Point', 'Ready for the D-to-D pass.'],
+            ['F', 46, 80, 10, 'Half wall', 'Half wall', 'On the puck-side wall, between the point and the corner.'],
+            ['F', 14, 74, 10, 'Low', 'Low', 'Below the goal line on the puck side.'],
+            ['F', 18.5, 47, 8, 'Net front', 'Net front', 'Screen the goalie and stay for rebounds.']
+          ]
+        }
+      ]
+    },
+    pk: {
+      name: 'Penalty kill', zone: 'defend', strength: '4 on 5',
+      variants: [
+        {
+          sub: 'Puck on their half wall',
+          prompt: 'You’re killing a penalty. They have the puck on the half wall. Place your four penalty killers in a box.',
+          puck: [48.6, 77.8], fixed: [],
+          comp: [['F', 46, 80], ['D', 71, 74], ['D', 71, 36], ['F', 14, 76], ['F', 18.5, 47]],
+          targets: [
+            ['F', 44, 64, 9, 'Puck-side forward', 'Top', 'Top of the box, between the puck and the point.'],
+            ['F', 47, 33, 10, 'Far-side forward', 'Top', 'Top of the box, stick in the D-to-D lane.'],
+            ['D', 24, 61, 9, 'Puck-side D', 'Low', 'Low on the puck side, between the low player and the net.'],
+            ['D', 21, 40, 8, 'Net-front D', 'Net', 'Box out the net-front player.']
+          ]
+        },
+        {
+          sub: 'Puck at their point',
+          prompt: 'You’re killing a penalty. Their D has the puck at the blue line. Place your four penalty killers.',
+          puck: [73.4, 69.6], fixed: [],
+          comp: [['D', 71, 72], ['D', 71, 32], ['F', 46, 80], ['F', 14, 74], ['F', 18.5, 47]],
+          targets: [
+            ['F', 58, 66, 9, 'Puck-side forward', 'Top', 'Step up toward the point and block the shooting lane.'],
+            ['F', 49, 34, 10, 'Far-side forward', 'Top', 'Cover the middle and the far point.'],
+            ['D', 27, 66, 10, 'Puck-side D', 'Low', 'Stay between the half wall and the net.'],
+            ['D', 21, 40, 8, 'Net-front D', 'Net', 'Box out the net-front player.']
+          ]
+        }
+      ]
+    }
+  };
+  const TOL_SCALE = 1.45;   // widened "roughly right" zones
+  const TYPES = ['breakout', 'forecheck', 'pp', 'pk'];
+  const NAME = { D: 'defenseman', C: 'center', W: 'winger', F: 'forward', G: 'goalie' };
+  const ORDER = { D: 0, C: 1, W: 2, F: 3 };
+  const GAME_PLAYS = 12;
+
+  const $ = id => document.getElementById(id);
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = $('rink'), rinkG = $('rinkG'), zoneG = $('zoneG'), arrowG = $('arrowG'), figG = $('figG'), tagG = $('tagG'), dragG = $('dragG');
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const team = id => TEAMS.find(t => t.id === id);
+  const clash = (a, b) => a === b || team(a).g === team(b).g;
+
+  // Isometric projection: ground (x, y) in feet -> screen (X, Y)
+  const C = 0.866, SN = 0.5;
+  const P = (x, y) => [(x - y) * C, (x + y) * SN];
+  const inv = (X, Y) => [(X / C + Y / SN) / 2, (Y / SN - X / C) / 2];
+  const pstr = list => list.map(([x, y]) => P(x, y).map(v => v.toFixed(2)).join(',')).join(' ');
+  const sstr = list => list.map(([X, Y]) => X.toFixed(2) + ',' + Y.toFixed(2)).join(' ');
+  function arc(cx, cy, r, a0, a1, n) {
+    const out = [];
+    for (let i = 0; i <= n; i++) { const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; out.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); }
+    return out;
+  }
+
+  const st = { you: 'bears', opp: 'wolves', mode: 'game', practice: 'breakout', queue: [], idx: 0,
+    score: { you: 0, cpu: 0 }, close: 0, cur: null, tokens: [], checked: false, sel: null, sound: true, best: null, hints: false };
+
+  try {
+    const v = JSON.parse(localStorage.getItem('rinkiq:v1') || 'null');
+    if (v) {
+      if (v.you && team(v.you)) st.you = v.you;
+      if (v.opp && team(v.opp) && !clash(st.you, v.opp)) st.opp = v.opp;
+      if (typeof v.best12 === 'number') st.best = v.best12;
+      if (typeof v.sound === 'boolean') st.sound = v.sound;
+    }
+  } catch (e) { /* storage unavailable */ }
+  if (clash(st.you, st.opp)) st.opp = TEAMS.find(t => !clash(st.you, t.id)).id;
+  const save = () => { try { localStorage.setItem('rinkiq:v1', JSON.stringify({ you: st.you, opp: st.opp, best12: st.best, sound: st.sound })); } catch (e) { /* ignore */ } };
+
+  function el(tag, attrs, parent) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function txt(parent, x, y, s, cls, attrs) {
+    const t = el('text', Object.assign({ x, y, class: cls }, attrs || {}), parent);
+    t.textContent = s;
+    return t;
+  }
+  const clear = g => { while (g.firstChild) g.removeChild(g.firstChild); };
+
+  // Sound
+  let actx = null;
+  function tones(list, type, vol) {
+    if (!st.sound) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      let t = actx.currentTime;
+      list.forEach(([f, d]) => {
+        const o = actx.createOscillator(), g = actx.createGain();
+        o.type = type; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(vol, t + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+        o.connect(g); g.connect(actx.destination);
+        o.start(t); o.stop(t + d + 0.05);
+        t += d * 0.9;
+      });
+    } catch (e) { /* no audio */ }
+  }
+  const horn = () => tones([[233, .3], [233, .3], [311, .6]], 'sawtooth', 0.08);
+  const buzzer = () => tones([[98, .7]], 'square', 0.06);
+  const whistle = () => tones([[1900, .12], [2100, .18]], 'sine', 0.05);
+
+  // Rink
+  let ice = null, benchRect = null;
+  const BENCH_Y = 118.5;
+  function drawRink(zone) {
+    clear(rinkG);
+    const outline = [[28, 0], [100, 0], [100, 85], [28, 85]]
+      .concat(arc(28, 57, 28, 90, 180, 16).slice(1))
+      .concat(arc(28, 28, 28, 180, 270, 16).slice(0, -1));
+    ice = el('polygon', { class: 'ice', points: pstr(outline) }, rinkG);
+    const mk = el('g', { class: 'mk' }, rinkG);
+    const band = (x0, x1, color) => el('polygon', { points: pstr([[x0, 0], [x1, 0], [x1, 85], [x0, 85]]), fill: color }, mk);
+    // crease and lines
+    el('polygon', { points: pstr([[11, 36.5]].concat(arc(11, 42.5, 6, -90, 90, 16)).concat([[11, 48.5]])), fill: '#BFD9F2', stroke: '#C8102E', 'stroke-width': .25 }, mk);
+    el('polyline', { points: pstr([[11, 5.75], [11, 79.25]]), fill: 'none', stroke: '#C8102E', 'stroke-width': .45 }, mk);
+    [[31, 20.5], [31, 64.5]].forEach(([x, y]) => {
+      el('polygon', { points: pstr(arc(x, y, 15, 0, 360, 48)), fill: 'none', stroke: '#C8102E', 'stroke-width': .3, 'stroke-opacity': .75 }, mk);
+      el('polygon', { points: pstr(arc(x, y, 1, 0, 360, 12)), fill: '#C8102E' }, mk);
+    });
+    [[80, 20.5], [80, 64.5]].forEach(([x, y]) => el('polygon', { points: pstr(arc(x, y, 1, 0, 360, 12)), fill: '#C8102E' }, mk));
+    band(74.4, 75.6, '#1F4FA3');
+    band(99.2, 100, '#C8102E');
+    el('polyline', { points: pstr(arc(100, 42.5, 15, 90, 270, 24)), fill: 'none', stroke: '#1F4FA3', 'stroke-width': .3 }, mk);
+    // net
+    const up = 3.8, net = el('g', {}, mk);
+    const [a1, a2, b1, b2] = [P(11, 39.5), P(11, 45.5), P(7.7, 40.2), P(7.7, 44.8)];
+    el('polygon', { points: sstr([b1, b2, a2, [a2[0], a2[1] - up], [a1[0], a1[1] - up], a1]), fill: 'rgba(255,255,255,.75)', stroke: '#9AA6B2', 'stroke-width': .2 }, net);
+    el('polygon', { points: sstr([[a1[0], a1[1] - up], [a2[0], a2[1] - up], [b2[0], b2[1] - up * .45], [b1[0], b1[1] - up * .45]]), fill: 'rgba(255,255,255,.55)', stroke: '#9AA6B2', 'stroke-width': .2 }, net);
+    el('polyline', { points: sstr([a1, [a1[0], a1[1] - up], [a2[0], a2[1] - up], a2]), fill: 'none', stroke: '#C8102E', 'stroke-width': .55, 'stroke-linejoin': 'round' }, net);
+    el('polyline', { points: sstr([a1, b1, b2, a2]), fill: 'none', stroke: '#C8102E', 'stroke-width': .35 }, net);
+    // boards: far walls with height, near edge as a cap
+    const far = [[100, 0], [28, 0]].concat(arc(28, 28, 28, 270, 180, 16)).concat([[0, 57]]).concat(arc(28, 57, 28, 180, 135, 8).slice(1));
+    const farS = far.map(([x, y]) => P(x, y)), H = 3.4;
+    el('polygon', { class: 'wall', points: sstr(farS.concat(farS.map(([X, Y]) => [X, Y - H]).reverse())) }, rinkG);
+    el('polyline', { class: 'kick', points: sstr(farS.map(([X, Y]) => [X, Y - .7])) }, rinkG);
+    el('polyline', { class: 'cap', points: sstr(farS.map(([X, Y]) => [X, Y - H])) }, rinkG);
+    el('polyline', { class: 'cap', points: pstr(arc(28, 57, 28, 135, 90, 8).concat([[100, 85]])) }, rinkG);
+    // labels
+    const nl = P(0, 42.5);
+    txt(rinkG, nl[0] - 5, nl[1] - 6, zone === 'defend' ? 'Your net' : 'Their net', 'rlabel mk', { 'text-anchor': 'end' });
+    const bl = P(75, 0);
+    txt(rinkG, bl[0] + 3, bl[1] - 5, 'Blue line', 'rlabel mk');
+    const cl = P(100, 42.5);
+    txt(rinkG, cl[0] + 6, cl[1] + 7, 'Center ice', 'rlabel mk');
+    // bench
+    benchRect = el('rect', { class: 'bench', x: -80, y: 99, width: 172, height: 23, rx: 3 }, rinkG);
+    txt(rinkG, -77, 104.5, 'Your bench: drag players onto the ice', 'blabel mk');
+    txt(rinkG, -77, 108.6, 'or tap a player, then tap the ice', 'blabel mk');
+    ice.addEventListener('click', onIceClick);
+    benchRect.addEventListener('click', onBenchClick);
+  }
+
+  // Figurines (drawn upright in screen space, feet at 0,0)
+  function figure(parent, tm, label, opts) {
+    opts = opts || {};
+    const g = el('g', { class: 'fig' + (opts.cls ? ' ' + opts.cls : '') }, parent);
+    el('ellipse', { cx: .4, cy: .1, rx: 3.3, ry: 1.5, fill: 'rgba(10,22,40,.28)' }, g);
+    el('ellipse', { class: 'ring', cx: 0, cy: 0, rx: 4, ry: 2 }, g);
+    const line = 'rgba(0,0,0,.4)';
+    if (opts.goalie) {
+      el('path', { d: 'M2.2 -6.4L4.2 -.5L6.8 -.4', fill: 'none', stroke: '#2E2216', 'stroke-width': .75, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+      el('rect', { x: -2.9, y: -5.2, width: 2.6, height: 5, rx: .8, fill: '#F4F5F7', stroke: '#8B96A3', 'stroke-width': .2 }, g);
+      el('rect', { x: .3, y: -5.2, width: 2.6, height: 5, rx: .8, fill: '#F4F5F7', stroke: '#8B96A3', 'stroke-width': .2 }, g);
+      el('path', { d: 'M-3 -10L3 -10L3.3 -4.8Q0 -4.2 -3.3 -4.8Z', fill: tm.p, stroke: line, 'stroke-width': .2 }, g);
+      el('path', { d: 'M-3.2 -6.2L3.2 -6.2L3.25 -5.5L-3.25 -5.5Z', fill: tm.s }, g);
+      el('rect', { x: -4.6, y: -8.4, width: 2, height: 2.6, rx: .5, fill: '#F4F5F7', stroke: '#8B96A3', 'stroke-width': .2 }, g);
+      el('circle', { cx: 3.2, cy: -6.8, r: 1, fill: '#F4F5F7', stroke: '#8B96A3', 'stroke-width': .2 }, g);
+      el('circle', { cx: 0, cy: -11.5, r: 1.75, fill: '#F4F5F7', stroke: '#8B96A3', 'stroke-width': .2 }, g);
+      el('path', { d: 'M-1.2 -11.8H1.2M-1.2 -11H1.2M-.4 -12.5V-10.5M.4 -12.5V-10.5', stroke: '#555', 'stroke-width': .2 }, g);
+      txt(g, 0, -7.3, label, 'flabel', { fill: tm.t });
+    } else {
+      el('path', { d: 'M1.9 -6.2L4.3 -.4L6.3 -.3', fill: 'none', stroke: '#2E2216', 'stroke-width': .55, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+      el('rect', { x: -2, y: -1, width: 1.8, height: 1, rx: .45, fill: '#1A1A1A' }, g);
+      el('rect', { x: .3, y: -1, width: 1.8, height: 1, rx: .45, fill: '#1A1A1A' }, g);
+      el('path', { d: 'M-1.9 -1H-.3L0 -2.2L.3 -1H1.9L2 -4.7H-2Z', fill: tm.k, stroke: line, 'stroke-width': .2 }, g);
+      el('path', { d: 'M-2.4 -8.8L-3.5 -5.6L-2.5 -5.3Z', fill: tm.p, stroke: line, 'stroke-width': .2 }, g);
+      el('path', { d: 'M2.4 -8.8L3.2 -6.2L2.1 -5.9Z', fill: tm.p, stroke: line, 'stroke-width': .2 }, g);
+      el('path', { d: 'M-2.4 -9Q0 -9.8 2.4 -9L2.6 -4.3Q0 -3.7 -2.6 -4.3Z', fill: tm.p, stroke: line, 'stroke-width': .2 }, g);
+      el('path', { d: 'M-2.55 -5.4L2.55 -5.4L2.6 -4.8L-2.6 -4.8Z', fill: tm.s }, g);
+      el('circle', { cx: -3, cy: -5.4, r: .75, fill: tm.k }, g);
+      el('circle', { cx: 2.4, cy: -6.1, r: .75, fill: tm.k }, g);
+      el('circle', { cx: 0, cy: -10.6, r: 1.6, fill: tm.h, stroke: line, 'stroke-width': .2 }, g);
+      el('path', { d: 'M-1.25 -10.4H1.25', stroke: 'rgba(255,255,255,.7)', 'stroke-width': .35, 'stroke-linecap': 'round' }, g);
+      txt(g, 0, -6.1, label, 'flabel', { fill: tm.t });
+    }
+    if (opts.hit) el('rect', { x: -4.5, y: -13.5, width: 11, height: 15, fill: 'rgba(0,0,0,0)' }, g);
+    return g;
+  }
+  let FS = 1.3;   // figurine scale, larger on small screens
+  function pickScale() {
+    const w = svg.getBoundingClientRect().width || 800;
+    return w < 520 ? 1.75 : w < 760 ? 1.5 : 1.3;
+  }
+  function placeAt(g, X, Y, depth) {
+    g.__X = X; g.__Y = Y;
+    g.setAttribute('transform', `translate(${X.toFixed(2)} ${Y.toFixed(2)}) scale(${FS})`);
+    if (depth !== undefined) g.__d = depth;
+  }
+  function tagAtScreen(X, Y, s, cls) {
+    const t = txt(tagG, X, Y - 13.9 * FS, s, cls);
+    t.__X = X; t.__Y = Y;
+    return t;
+  }
+  window.addEventListener('resize', () => {
+    const f = pickScale();
+    if (f === FS) return;
+    FS = f;
+    if (st.tokens.length) st.tokens.forEach(t => { if (!t.placed) toBench(t); position(t); });
+    Array.from(figG.children).concat(Array.from(dragG.children)).forEach(g => { if (g.__X !== undefined) placeAt(g, g.__X, g.__Y); });
+    Array.from(tagG.children).forEach(t => t.setAttribute('y', t.__Y - 13.9 * FS));
+  });
+  function sortFigs() {
+    Array.from(figG.children).sort((a, b) => a.__d - b.__d).forEach(n => figG.appendChild(n));
+  }
+
+  // Plays
+  function makePlay(type) {
+    return { type, vi: Math.floor(Math.random() * S[type].variants.length), mirror: Math.random() < .5 };
+  }
+  function shuffle(a) { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; }
+  function buildQueue() {
+    st.queue = [];
+    if (st.mode === 'game') for (let p = 0; p < GAME_PLAYS / TYPES.length; p++) shuffle(TYPES).forEach(t => st.queue.push(makePlay(t)));
+  }
+  function currentPlay() {
+    if (st.mode === 'practice' && !st.queue[st.idx]) {
+      let pl, prev = st.queue[st.idx - 1], tries = 0;
+      do { pl = makePlay(st.practice); tries++; } while (prev && pl.vi === prev.vi && pl.mirror === prev.mirror && tries < 6);
+      st.queue[st.idx] = pl;
+    }
+    return st.queue[st.idx];
+  }
+
+  function benchSpot(i, n) { return [22 + (i - (n - 1) / 2) * 14 * FS / 1.3, BENCH_Y]; }
+  function toBench(t) { [t.bx, t.by] = benchSpot(t.slot, st.tokens.length); t.placed = false; }
+  function clampRink(x, y) {
+    x = clamp(x, 2.5, 97.5); y = clamp(y, 2.5, 82.5);
+    [[28, 28, y < 28], [28, 57, y > 57]].forEach(([cx, cy, inCorner]) => {
+      if (x < 28 && inCorner) {
+        const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy);
+        if (d > 25) { x = cx + dx / d * 25; y = cy + dy / d * 25; }
+      }
+    });
+    return [x, y];
+  }
+
+  function loadPlay() {
+    const pl = currentPlay(), sc = S[pl.type], v = sc.variants[pl.vi];
+    const m = y => pl.mirror ? 85 - y : y;
+    FS = pickScale();
+    st.cur = { pl, sc, v, m, targets: v.targets.map(a => ({ t: a[0], x: a[1], y: m(a[2]), tol: Math.round(a[3] * TOL_SCALE), role: a[4], tag: a[5], tip: a[6], maxX: a[7] })) };
+    st.checked = false; st.sel = null; st.hints = false;
+    const types = st.cur.targets.map(t => t.t).sort((a, b) => ORDER[a] - ORDER[b]);
+    st.tokens = types.map((t, i) => ({ id: i, slot: i, t, x: 0, y: 0, bx: 0, by: 0, placed: false, el: null }));
+    st.tokens.forEach(toBench);
+
+    drawRink(sc.zone);
+    [zoneG, arrowG, figG, tagG, dragG].forEach(clear);
+    const you = team(st.you), opp = team(st.opp);
+    const stat = (tm, label, x, y, goalie) => { const g = figure(figG, tm, label, { goalie }); const [X, Y] = P(x, y); placeAt(g, X, Y, x + y); };
+    stat(sc.zone === 'defend' ? you : opp, 'G', 12, 42.5, true);
+    v.comp.forEach(([t, x, y]) => stat(opp, t, x, m(y)));
+    v.fixed.forEach(([t, x, y]) => stat(you, t, x, m(y)));
+    const puck = el('g', { class: 'fig' }, figG);
+    el('ellipse', { cx: 0, cy: 0, rx: 1.15, ry: .6, fill: '#111' }, puck);
+    el('ellipse', { cx: 0, cy: -.45, rx: 1.15, ry: .6, fill: '#3A3A3A' }, puck);
+    const [px, py] = P(v.puck[0], m(v.puck[1]));
+    placeAt(puck, px, py, v.puck[0] + m(v.puck[1]) + 1);
+    st.tokens.forEach(buildToken);
+    sortFigs();
+
+    $('kind').textContent = sc.name;
+    $('strength').textContent = sc.strength;
+    $('zoneChip').textContent = sc.zone === 'defend' ? 'Your zone' : 'Their zone';
+    $('title').textContent = v.sub;
+    $('prompt').textContent = v.prompt;
+    $('results').innerHTML = '';
+    $('check').hidden = false; $('reset').hidden = false; $('next').hidden = true;
+    $('hintBtn').hidden = false; $('hintBtn').textContent = 'Show hints'; $('hintBtn').setAttribute('aria-expanded', 'false');
+    $('hints').hidden = true;
+    renderHints();
+    updateStatus();
+    updateBoard();
+  }
+
+  function renderHints() {
+    const ul = $('hints'); ul.innerHTML = '';
+    st.cur.targets.forEach(t => {
+      const li = document.createElement('li');
+      li.innerHTML = '<span><strong></strong><span></span></span>';
+      li.querySelector('strong').textContent = `${t.role} (${t.t})`;
+      li.querySelector('span span').textContent = t.tip;
+      ul.appendChild(li);
+    });
+  }
+
+  // Your players
+  let drag = null;
+  function buildToken(t) {
+    const g = figure(figG, team(st.you), t.t, { hit: true });
+    g.setAttribute('class', 'fig tok');
+    g.setAttribute('tabindex', '0');
+    g.setAttribute('role', 'button');
+    t.el = g;
+    position(t);
+    g.addEventListener('pointerdown', e => {
+      if (st.checked || drag) return;
+      e.preventDefault();
+      const q = svgPt(e), [fx, fy] = feet(t);
+      drag = { t, off: [q.x - fx, q.y - fy], x0: e.clientX, y0: e.clientY, moved: false, pid: e.pointerId, fx, fy };
+      dragG.appendChild(g);
+      g.classList.add('lift');
+      g.focus({ preventScroll: true });
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    });
+    g.addEventListener('keydown', e => {
+      if (st.checked) return;
+      const k = (e.shiftKey ? 5 : 1.6) / Math.SQRT2;
+      let dx = 0, dy = 0;
+      switch (e.key) {
+        case 'ArrowUp': dx = -k; dy = -k; break;
+        case 'ArrowDown': dx = k; dy = k; break;
+        case 'ArrowLeft': dx = -k; dy = k; break;
+        case 'ArrowRight': dx = k; dy = -k; break;
+        case 'Enter': case ' ': e.preventDefault(); select(st.sel === t ? null : t); return;
+        case 'Delete': case 'Backspace': e.preventDefault(); toBench(t); position(t); sortFigs(); updateStatus(); return;
+        default: return;
+      }
+      e.preventDefault();
+      if (!t.placed) { t.x = 50; t.y = 42.5; t.placed = true; }
+      [t.x, t.y] = clampRink(t.x + dx, t.y + dy);
+      position(t); sortFigs(); g.focus({ preventScroll: true });
+      updateStatus();
+    });
+  }
+  function onMove(e) {
+    if (!drag || e.pointerId !== drag.pid) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 5) return;
+    drag.moved = true;
+    const q = svgPt(e);
+    drag.fx = clamp(q.x - drag.off[0], -80, 92);
+    drag.fy = clamp(q.y - drag.off[1], -14, 121);
+    placeAt(drag.t.el, drag.fx, drag.fy, 0);
+  }
+  function onUp(e) {
+    if (!drag || e.pointerId !== drag.pid) return;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    const d = drag, t = d.t; drag = null;
+    t.el.classList.remove('lift');
+    figG.appendChild(t.el);
+    if (!d.moved) {
+      select(st.sel === t ? null : t);
+    } else {
+      const [gx, gy] = inv(d.fx, d.fy);
+      if (d.fy > 97 || gx < -6 || gx > 106 || gy < -6 || gy > 91) toBench(t);
+      else { [t.x, t.y] = clampRink(gx, gy); t.placed = true; }
+      select(null);
+    }
+    position(t); sortFigs();
+    updateStatus();
+  }
+  function feet(t) { return t.placed ? P(t.x, t.y) : [t.bx, t.by]; }
+  function position(t) {
+    const [X, Y] = feet(t);
+    placeAt(t.el, X, Y, t.placed ? t.x + t.y : 1000 + t.slot);
+    t.el.setAttribute('aria-label', `Your ${NAME[t.t]}, ${t.placed ? 'on the ice' : 'on the bench'}. Use arrow keys to move.`);
+  }
+  function svgPt(e) {
+    const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+    return p.matrixTransform(svg.getScreenCTM().inverse());
+  }
+  function select(t) {
+    st.sel = t;
+    st.tokens.forEach(k => k.el.classList.toggle('sel', k === t));
+    updateStatus();
+  }
+  function onIceClick(e) {
+    if (st.checked || !st.sel) return;
+    const q = svgPt(e), t = st.sel;
+    [t.x, t.y] = clampRink(...inv(q.x, q.y)); t.placed = true;
+    position(t); sortFigs(); select(null);
+  }
+  function onBenchClick() {
+    if (st.checked || !st.sel) return;
+    const t = st.sel; toBench(t); position(t); sortFigs(); select(null);
+  }
+
+  function updateStatus() {
+    if (st.checked) return;
+    const n = st.tokens.length, placed = st.tokens.filter(t => t.placed).length;
+    const s = $('status');
+    s.classList.remove('flash');
+    if (st.sel) s.textContent = `Tap the ice to place your ${NAME[st.sel.t]}.`;
+    else s.textContent = placed === n ? 'Everyone’s on the ice. Check your positions when you’re ready.' : `${placed} of ${n} players placed.`;
+  }
+
+  // Scoring
+  function perms(a) {
+    if (a.length <= 1) return [a];
+    const out = [];
+    a.forEach((v, i) => perms(a.slice(0, i).concat(a.slice(i + 1))).forEach(p => out.push([v].concat(p))));
+    return out;
+  }
+  const good = (k, tg) => Math.hypot(k.x - tg.x, k.y - tg.y) <= tg.tol && (tg.maxX === undefined || k.x <= tg.maxX);
+  function evaluate() {
+    const pairs = [];
+    [...new Set(st.cur.targets.map(t => t.t))].forEach(ty => {
+      const tg = st.cur.targets.filter(t => t.t === ty);
+      const tk = st.tokens.filter(t => t.t === ty);
+      let best = null, bestCost = Infinity;
+      perms(tk).forEach(p => {
+        let c = 0;
+        p.forEach((k, i) => { const d = Math.hypot(k.x - tg[i].x, k.y - tg[i].y); c += (good(k, tg[i]) ? 0 : 1000) + d; });
+        if (c < bestCost) { bestCost = c; best = p; }
+      });
+      best.forEach((k, i) => { const d = Math.hypot(k.x - tg[i].x, k.y - tg[i].y); pairs.push({ tok: k, tg: tg[i], d, hit: good(k, tg[i]), offside: tg[i].maxX !== undefined && k.x > tg[i].maxX }); });
+    });
+    return pairs.sort((a, b) => st.cur.targets.indexOf(a.tg) - st.cur.targets.indexOf(b.tg));
+  }
+
+  function check() {
+    if (st.checked) return;
+    const n = st.tokens.length, left = st.tokens.filter(t => !t.placed).length;
+    if (left) {
+      const s = $('status');
+      s.textContent = `Place all ${n} players first. ${left} still on the bench.`;
+      s.classList.remove('flash'); void s.offsetWidth; s.classList.add('flash');
+      return;
+    }
+    select(null);
+    const pairs = evaluate(), hits = pairs.filter(p => p.hit).length, misses = pairs.length - hits;
+    const result = misses === 0 ? 'you' : misses === 1 ? 'none' : 'cpu';
+    st.checked = true;
+    const you = team(st.you), opp = team(st.opp);
+    if (result === 'you') { st.score.you++; horn(); }
+    else if (result === 'cpu') { st.score.cpu++; buzzer(); }
+    else { st.close++; whistle(); }
+
+    pairs.forEach(p => {
+      const c = p.hit ? 'good' : 'miss';
+      el('polygon', { class: 'zone ' + c, points: pstr(arc(p.tg.x, p.tg.y, p.tg.tol, 0, 360, 48)) }, zoneG);
+      let tagAt = P(p.tok.x, p.tok.y);
+      if (!p.hit) {
+        const dx = p.tg.x - p.tok.x, dy = p.tg.y - p.tok.y, d = Math.hypot(dx, dy) || 1;
+        if (d > 8) {
+          const [x1, y1] = P(p.tok.x + dx / d * 3.5, p.tok.y + dy / d * 3.5), [x2, y2] = P(p.tg.x - dx / d * 4, p.tg.y - dy / d * 4);
+          el('line', { class: 'arrow', x1, y1, x2, y2, 'marker-end': 'url(#arr)' }, arrowG);
+        }
+        const gh = figure(figG, you, p.tg.t, { cls: 'ghostfig ' + c });
+        const [gx, gy] = P(p.tg.x, p.tg.y);
+        placeAt(gh, gx, gy, p.tg.x + p.tg.y - .01);
+        tagAt = [gx, gy];
+      }
+      tagAtScreen(tagAt[0], tagAt[1], p.tg.tag, 'tag ' + c);
+      p.tok.el.classList.add(c);
+    });
+    sortFigs();
+
+    const ul = $('results'); ul.innerHTML = '';
+    pairs.forEach(p => {
+      const li = document.createElement('li');
+      li.className = p.hit ? 'ok' : 'no';
+      li.innerHTML = '<span class="mark" aria-hidden="true"></span><span><strong></strong><span class="tip"></span></span>';
+      li.querySelector('.mark').textContent = p.hit ? '✓' : '✗';
+      li.querySelector('strong').textContent = p.tg.role + (p.hit ? '' : p.offside ? ' (still in their zone: offside)' : ` (about ${Math.round(p.d)} ft off)`);
+      li.querySelector('.tip').textContent = p.tg.tip;
+      ul.appendChild(li);
+    });
+
+    $('status').textContent = result === 'you'
+      ? `Nice read! All ${pairs.length} players are in good spots. Point for the ${you.short}.`
+      : result === 'none'
+        ? `So close! ${hits} of ${pairs.length} are in good spots, but one player is off. No point this play. The see-through player shows the right spot.`
+        : `${hits} of ${pairs.length} in a good spot. Point for the ${opp.short}. The see-through players show where everyone belongs.`;
+    $('check').hidden = true; $('reset').hidden = true; $('hintBtn').hidden = true; $('hints').hidden = true;
+    const last = st.mode === 'game' && st.idx === GAME_PLAYS - 1;
+    $('next').textContent = last ? 'See the final score' : 'Next play';
+    $('next').hidden = false;
+    $('next').focus({ preventScroll: true });
+    updateBoard(result === 'none' ? null : result);
+  }
+
+  function updateBoard(scored) {
+    const you = team(st.you), opp = team(st.opp), root = document.documentElement.style;
+    root.setProperty('--you-p', you.p); root.setProperty('--you-s', you.s); root.setProperty('--you-t', you.t);
+    root.setProperty('--cpu-p', opp.p); root.setProperty('--cpu-s', opp.s); root.setProperty('--cpu-t', opp.t);
+    $('youName').textContent = you.name; $('cpuName').textContent = opp.name;
+    $('youScore').textContent = st.score.you; $('cpuScore').textContent = st.score.cpu;
+    if (st.mode === 'game') {
+      $('period').textContent = `Period ${Math.floor(st.idx / TYPES.length) + 1}`;
+      $('playNo').textContent = `Play ${st.idx + 1} of ${GAME_PLAYS}`;
+    } else {
+      $('period').textContent = 'Practice';
+      $('playNo').textContent = `${S[st.practice].name}, play ${st.idx + 1}`;
+    }
+    if (scored) {
+      const sx = $(scored === 'you' ? 'youScore' : 'cpuScore');
+      sx.classList.remove('pulse'); void sx.offsetWidth; sx.classList.add('pulse');
+    }
+  }
+
+  function next() {
+    if (st.mode === 'game' && st.idx >= GAME_PLAYS - 1) { showFinal(); return; }
+    st.idx++;
+    loadPlay();
+  }
+
+  function showFinal() {
+    const you = team(st.you), opp = team(st.opp), a = st.score.you, b = st.score.cpu;
+    let note = '';
+    if (st.best === null || a > st.best) { if (st.best !== null) note = 'New personal best!'; st.best = a; save(); }
+    $('finalTitle').textContent = a > b ? 'You win!' : a < b ? `The ${opp.short} win this one` : 'Tie game';
+    $('finalScore').textContent = `${you.name} ${a}, ${opp.name} ${b}`;
+    const closeTxt = st.close === 1 ? '1 close call' : `${st.close} close calls`;
+    $('finalNote').textContent = (note ? note + ' ' : '') + `You read ${a} of ${GAME_PLAYS} plays perfectly, with ${closeTxt}. Best full game: ${st.best} of ${GAME_PLAYS}.`;
+    $('final').hidden = false;
+    $('againBtn').focus();
+  }
+
+  // Start screen
+  function renderPickers() {
+    [['youTeams', 'you'], ['oppTeams', 'opp']].forEach(([id, side]) => {
+      const box = $(id); box.innerHTML = '';
+      TEAMS.forEach(t => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'team';
+        b.style.setProperty('--p', t.p); b.style.setProperty('--s', t.s);
+        const blocked = side === 'opp' && clash(st.you, t.id);
+        b.setAttribute('aria-pressed', String(st[side] === t.id));
+        if (blocked) { b.setAttribute('aria-disabled', 'true'); b.title = 'Too close to your colors'; }
+        b.innerHTML = '<span class="swatch"></span><span class="tn"></span><span class="tc"></span>';
+        b.querySelector('.tn').textContent = t.name;
+        b.querySelector('.tc').textContent = `${t.city} colors`;
+        b.addEventListener('click', () => {
+          if (blocked) return;
+          st[side] = t.id;
+          if (side === 'you' && clash(st.you, st.opp)) {
+            const others = TEAMS.filter(o => !clash(st.you, o.id));
+            st.opp = others[Math.floor(Math.random() * others.length)].id;
+          }
+          save(); renderPickers(); updateBoard();
+        });
+        box.appendChild(b);
+      });
+    });
+    $('bestLine').textContent = st.best === null ? '' : `Best full game: ${st.best} of ${GAME_PLAYS}`;
+  }
+  function openStart() {
+    $('final').hidden = true;
+    renderPickers();
+    $('start').hidden = false;
+    $('startBtn').focus();
+  }
+  function newGame() {
+    st.score = { you: 0, cpu: 0 }; st.close = 0; st.idx = 0;
+    buildQueue();
+    $('start').hidden = true; $('final').hidden = true;
+    loadPlay();
+  }
+  function startGame() {
+    st.mode = document.querySelector('input[name="mode"]:checked').value;
+    st.practice = $('practiceType').value;
+    newGame();
+  }
+
+  // Wiring
+  $('check').addEventListener('click', check);
+  $('reset').addEventListener('click', () => { if (st.checked) return; st.tokens.forEach(t => { toBench(t); position(t); }); sortFigs(); select(null); });
+  $('next').addEventListener('click', next);
+  $('hintBtn').addEventListener('click', () => {
+    st.hints = !st.hints;
+    $('hints').hidden = !st.hints;
+    $('hintBtn').textContent = st.hints ? 'Hide hints' : 'Show hints';
+    $('hintBtn').setAttribute('aria-expanded', String(st.hints));
+  });
+  const soundBtn = $('sound');
+  const syncSound = () => { soundBtn.textContent = st.sound ? 'Sound on' : 'Sound off'; soundBtn.setAttribute('aria-pressed', String(st.sound)); };
+  soundBtn.addEventListener('click', () => { st.sound = !st.sound; syncSound(); save(); });
+  $('newgame').addEventListener('click', openStart);
+  $('startBtn').addEventListener('click', startGame);
+  $('againBtn').addEventListener('click', newGame);
+  $('changeBtn').addEventListener('click', openStart);
+  $('practiceType').addEventListener('change', () => { document.querySelector('input[value="practice"]').checked = true; });
+
+  syncSound();
+  st.mode = 'game'; buildQueue(); loadPlay();
+  openStart();
+})();
+
+</script>
+</body>
+</html>
